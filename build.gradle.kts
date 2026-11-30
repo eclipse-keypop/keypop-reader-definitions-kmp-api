@@ -226,6 +226,8 @@ val checkSpecConsistency: TaskProvider<Task> =
         // copy misses. The anchor is derivable -- the specification anchors a type as
         // `[[type_<Name>]]` -- so the expectation is exact.
         var types = 0
+        var operations = 0
+        val operation = Regex("""public fun (\w+)""")
         val declaration =
             Regex(
                 """(?m)^public\s+(?:(?:data|sealed|value|abstract|open|inline|fun|enum|annotation)\s+)*(?:class|interface|object)\s+(\w+)""")
@@ -254,6 +256,26 @@ val checkSpecConsistency: TaskProvider<Task> =
                       }
                 }
               }
+
+              // Every public operation carries the link to its own definition too: the
+              // specification anchors one as `[[op_<Type>_<name>]]`, and each file of this
+              // module declares a single public type, so the anchor is derivable. `override`
+              // members are left out -- equals, hashCode and toString answer to Kotlin, not
+              // to the specification. The check is file-scoped, like the one above, which is
+              // what catches an anchor copied from a sibling: three near-identical selection
+              // managers, with homonymous operations, invite exactly that mistake.
+              val owner = declaration.find(text)?.groupValues?.get(1)
+              if (owner != null) {
+                operation.findAll(text).forEach { match ->
+                  operations++
+                  val fn = match.groupValues[1]
+                  val link = "$expectedUrl#op_${owner}_$fn"
+                  if (!text.contains(link)) {
+                    val line = text.take(match.range.first).count { it == '\n' } + 1
+                    errors += "$name:$line declares `$fn` without a link to $link"
+                  }
+                }
+              }
             }
 
         if (!libraryVersion.startsWith("$expected.")) {
@@ -274,8 +296,8 @@ val checkSpecConsistency: TaskProvider<Task> =
           parentFile.mkdirs()
           writeText(
               "Specification version $expected, library version $libraryVersion, " +
-                  "$mentions derived mentions and $types normative links verified " +
-                  "against $expectedUrl" +
+                  "$mentions derived mentions, $types type links and $operations " +
+                  "operation links verified against $expectedUrl" +
                   eol)
         }
       }

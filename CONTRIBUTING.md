@@ -115,6 +115,13 @@ matter of taste: the specification anchors a type as `[[type_<Name>]]`, so a typ
 - a type declared without any link -- *declares `CardType` without a link to …#type_CardType*;
 - an anchor copied from a sibling -- *declares `RfTechnology` but links to the definition of `CardType`*.
 
+**Every public operation carries one too.** The specification anchors an operation as `[[op_<Type>_<name>]]`, so
+`SequentialCardSelectionManager.processCardSelectionScenario` must link to
+`#op_SequentialCardSelectionManager_processCardSelectionScenario`. The same two mistakes are caught, and the second
+is the likelier of the two here: three selection managers carry homonymous operations, so an anchor copied from a
+sibling would reach the right page and the wrong operation. `override` members are exempt -- `equals`, `hashCode`
+and `toString` answer to Kotlin, not to the specification.
+
 This cannot be a unit test: KDoc is erased at compile time, so no `kotlin.test` can read it. The verification
 therefore lives in the build, which reads the source text.
 
