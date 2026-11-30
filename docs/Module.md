@@ -8,7 +8,8 @@ This API is a foundation one: it defines the RF technologies a contactless reade
 the card types a reader reports after detection. It declares no behaviour and carries no platform-specific code —
 everything lives in the common source set.
 
-![Class diagram](class-diagram.svg)
+The [UML class diagram of the specification](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/) gives the overall picture; the
+signatures below give the Kotlin one.
 
 ## Reading this documentation
 

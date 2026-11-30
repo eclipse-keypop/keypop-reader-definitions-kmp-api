@@ -143,7 +143,6 @@ val specVersionedFiles: FileCollection =
     files(
         fileTree("src/commonMain/kotlin") { include("**/*.kt") },
         "docs/Module.md",
-        "docs/uml/class-diagram.puml",
         "README.md",
         "CONTRIBUTING.md")
 
@@ -343,34 +342,6 @@ tasks.register("updateSpecVersion") {
 tasks.named("check") { dependsOn(checkJvmBytecode, checkSpecConsistency) }
 
 ///////////////////////////////////////////////////////////////////////////////
-//  CLASS DIAGRAM
-///////////////////////////////////////////////////////////////////////////////
-
-// A detached configuration rather than `configurations.resolvable(...)`: this classpath belongs to
-// one task and has no place in the dependency graph of the project, and the detached form is stable
-// API where the role-based factories are still @Incubating.
-val plantumlRuntime: FileCollection =
-    configurations.detachedConfiguration(dependencies.create(libs.plantuml.get()))
-
-/**
- * Renders the class diagram of the implementation, whose PlantUML source is edited separately from
- * the documentation that embeds it. The SVG is committed, so that reading the documentation never
- * requires a PlantUML installation.
- */
-val renderUml =
-    tasks.register<JavaExec>("renderUml") {
-      description = "Renders docs/uml/class-diagram.puml into docs/uml/class-diagram.svg."
-      group = "documentation"
-      classpath = plantumlRuntime
-      mainClass.set("net.sourceforge.plantuml.Run")
-      args("-tsvg", "-nometadata", "-failfast2", "docs/uml/class-diagram.puml")
-      inputs.file("docs/uml/class-diagram.puml")
-      // The diagram embeds the logo, so a change to the assets must trigger a new render.
-      inputs.dir("docs/assets").withPropertyName("assets")
-      outputs.file("docs/uml/class-diagram.svg")
-    }
-
-///////////////////////////////////////////////////////////////////////////////
 //  DOCUMENTATION
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -430,21 +401,11 @@ val openExternalLinksInNewTab: TaskProvider<Task> =
       }
     }
 
-// The class diagram is reached from the home page of the documentation only, so it is copied next
-// to it rather than linked from the published list of versions.
-val copyUmlToDokka =
-    tasks.register<Copy>("copyUmlToDokka") {
-      description = "Copies the class diagram into the Dokka output directory."
-      dependsOn(openExternalLinksInNewTab)
-      from(renderUml)
-      into(layout.buildDirectory.dir("dokka/html"))
-    }
-
-tasks.named("dokkaGeneratePublicationHtml") { finalizedBy(copyUmlToDokka) }
+tasks.named("dokkaGeneratePublicationHtml") { finalizedBy(openExternalLinksInNewTab) }
 
 val dokkaHtmlJar =
     tasks.register<Jar>("dokkaHtmlJar") {
-      dependsOn(copyUmlToDokka)
+      dependsOn(openExternalLinksInNewTab)
       description = "Assembles the KDoc of the public API."
       archiveClassifier.set("javadoc")
       from(layout.buildDirectory.dir("dokka/html"))

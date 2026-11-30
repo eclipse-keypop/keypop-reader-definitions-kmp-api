@@ -98,6 +98,12 @@ Enumeration values carry only `@since`: their semantics belong to the table of t
 the link above reaches. Do not paraphrase a `Purpose` or a `Description` here -- a copy ages silently, since an
 editorial fix to the specification ships in a patch, which changes nothing in this repository and triggers no check.
 
+**One exception: the errors an operation declares.** They appear twice, as a bare `@throws` tag and as a `@Throws`
+annotation, and that redundancy is deliberate. The annotation is what the JVM bytecode and the Swift interop need --
+without it an exception crossing into Swift terminates the process instead of becoming an `NSError` -- but Dokka
+renders it nowhere, so the tag is what makes the information visible in the documentation. Neither carries prose:
+only the type name, read from the `Errors` row of the operation in the specification.
+
 Those links target the `latest-<MAJOR>.<MINOR>` alias of the published specification, which always resolves to its
 latest patch. They are never written by hand with another shape: `checkSpecConsistency` rejects any mention of a
 version other than `spec.apiVersion`.
@@ -138,25 +144,6 @@ describing what a past release did.
 What neither task can do is follow the **content** of the specification. A new revision may reword a `Purpose`, and a
 patch may do so without any version changing at all. Re-read the elements of the new revision; nothing in the build
 will tell you to.
-
-### Class diagram
-
-One rule: **the visual theme of the specification, the notation of the implementation language.**
-
-The theme -- colours, stereotypes, legend, layout -- is copied from `uml/class-diagram.puml` of the
-`calypsonet-terminal-*-api-spec` repository, so that the two diagrams are read as one family. Do not restyle it;
-when the specification changes its theme, copy it over again. The notation is the only intended difference: Kotlin
-here, language-independent there.
-
-The logo is referenced as the local `../assets/logo-icon.svg`, never as a remote URL: PlantUML inlines it, which is
-what makes the SVG self-contained -- and it has to be, since it is copied into the Dokka output.
-
-```
-./gradlew renderUml
-```
-
-Edit `docs/uml/class-diagram.puml`, run that task, and **commit the resulting SVG**: reading the documentation must
-never require a PlantUML installation.
 
 ### API surface
 

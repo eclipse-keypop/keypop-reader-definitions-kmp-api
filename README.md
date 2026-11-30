@@ -21,8 +21,6 @@ The conventions of this repository are described in [CONTRIBUTING.md](CONTRIBUTI
 
 API KDoc is available [here](https://docs.keypop.org/keypop-reader-definitions-kmp-api).
 
-The UML class diagram of this implementation is embedded in the home page of that documentation.
-
 The specification this API transcribes is available
 [here](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/).
 
