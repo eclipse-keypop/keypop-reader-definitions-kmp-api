@@ -24,6 +24,16 @@ own patch level.
 - [Specification of the Terminal Reader Definitions API](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/)
 - [All Terminal API specifications](https://docs.terminal-api.calypsonet.org/)
 
+## Structure
+
+A single package, `reader.definitions`, matching the single logical namespace of the specification. It holds
+the two enumerations the rest of the family refers to — the RF technologies a reader can activate and the card
+types it reports — alongside the constant that states the version of the specification transcribed here.
+
+This module extends nothing and depends on no other Keypop API. The Terminal Reader API depends on it and names
+both enumerations in its own public signatures, so it carries this module on to its consumers as an `api`
+dependency.
+
 ## Platforms
 
 Published for the **JVM** — which also serves Android, the artifact being a Java 8 jar — and for **iOS**

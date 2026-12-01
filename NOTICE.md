@@ -44,5 +44,5 @@ Kotlin Standard Library (2.4.21)
 * Source: https://github.com/JetBrains/kotlin
 
 Declared as a `compile` dependency of the JVM module and a `runtime` dependency of the root module;
-it is the only artifact this API carries to its consumers. The build also uses Dokka to generate the documentation, but neither is published nor
-redistributed.
+it is the only artifact this API carries to its consumers. The build also uses Dokka to
+generate the documentation, but it is neither published nor redistributed.
