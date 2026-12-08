@@ -18,9 +18,9 @@ package org.eclipse.keypop.reader.definitions
  * @since 1.0.0
  */
 public object ReaderDefinitionsApiProperties {
-
   /**
-   * Version of the API implemented by the conforming binding, as a `MAJOR.MINOR` dotted decimal.
+   * [Normative definition -- Terminal Reader Definitions API 1.0,
+   * `VERSION`](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/#type_ReaderDefinitionsApiProperties)
    *
    * @since 1.0.0
    */

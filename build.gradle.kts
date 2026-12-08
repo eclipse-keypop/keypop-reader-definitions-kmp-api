@@ -158,6 +158,24 @@ val specVersionPatterns =
         Regex("""API (\d+\.\d+)"""),
         Regex("""VERSION: String = "(\d+\.\d+)""""))
 
+/**
+ * The KDoc that documents the declaration starting at [at], or an empty string when it carries
+ * none. Only annotations, modifiers and blank lines may stand between the two, so a comment
+ * attached to something else is never mistaken for its own.
+ */
+fun kdocPreceding(text: String, at: Int): String {
+  // from the start of the declaration's own line, so that the modifiers and the annotations it
+  // carries -- `public`, `const`, `@get:JvmName(...)` -- do not stand between the two
+  val from = text.lastIndexOf('\n', at) + 1
+  val end = text.lastIndexOf("*/", from)
+  if (end < 0) return ""
+  val start = text.lastIndexOf("/**", end)
+  if (start < 0) return ""
+  val between = text.substring(end + 2, from)
+  if (between.lines().any { it.isNotBlank() && !it.trim().startsWith("@") }) return ""
+  return text.substring(start, end + 2)
+}
+
 /** Replaces the captured version of a match by [version], leaving the rest of the match intact. */
 fun swapVersion(match: MatchResult, version: String): String {
   val group = match.groups[1]!!.range
@@ -173,7 +191,7 @@ fun swapVersion(match: MatchResult, version: String): String {
  * 1. every derived mention in [specVersionedFiles] states `spec.apiVersion`,
  * 2. the `VERSION` of the `*ApiProperties` object states it too,
  * 3. every public type links to its own normative definition, the anchor being derivable from its
- *    name,
+ *    name, and so does every member the specification presents inside the table of its type,
  * 4. the version of the library shares that major and minor.
  *
  * It only reports; `updateSpecVersion` is the task that rewrites.
@@ -227,15 +245,34 @@ val checkSpecConsistency: TaskProvider<Task> =
         // `[[type_<Name>]]` -- so the expectation is exact.
         var types = 0
         var operations = 0
+        var properties = 0
         var booleans = 0
         var constructors = 0
+        var aggregates = 0
+        var members = 0
+        var documented = 0
         val operation = Regex("""public fun (\w+)""")
+        val property = Regex("""public val (\w+)""")
         val booleanProperty = Regex("""val (\w+): Boolean\b""")
         val isPredicate = Regex("""^is[^a-z]""")
         val classDeclaration =
             Regex(
                 """(?m)^public\s+(?:(?:data|sealed|value|abstract|open|inline|fun)\s+)*class\s+\w+""")
         val primaryConstructor = Regex("""\s*(?:@JvmOverloads\s*)?(?:constructor\s*)?""")
+        val dataClassDeclaration = Regex("""(?m)^public\s+data\s+class\s+(\w+)""")
+        val constructorProperty = Regex("""val (\w+): ([^\n]+)""")
+        val contentSemantics =
+            listOf(
+                "override fun equals",
+                "override fun hashCode",
+                "override fun toString",
+                "contentEquals",
+                "contentHashCode")
+        val enumEntry = Regex("""(?m)^  ([A-Z][A-Z0-9_]*)\s*(?:,|;|\(|$)""")
+        val constantDeclaration = Regex("""(?m)^\s*public const val (\w+)""")
+        val kdocBlock = Regex("""/\*\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
+        val normativeLink = Regex("""\[Normative definition[^\]]*\]\(\S+\)""")
+        val documentationTag = Regex("""^@(?:since|throws)\b""")
         val declaration =
             Regex(
                 """(?m)^public\s+(?:(?:data|sealed|value|abstract|open|inline|fun|enum|annotation)\s+)*(?:class|interface|object)\s+(\w+)""")
@@ -272,7 +309,8 @@ val checkSpecConsistency: TaskProvider<Task> =
               // to the specification. The check is file-scoped, like the one above, which is
               // what catches an anchor copied from a sibling: three near-identical selection
               // managers, with homonymous operations, invite exactly that mistake.
-              val owner = declaration.find(text)?.groupValues?.get(1)
+              val ownerDeclaration = declaration.find(text)
+              val owner = ownerDeclaration?.groupValues?.get(1)
               if (owner != null) {
                 operation.findAll(text).forEach { match ->
                   operations++
@@ -281,6 +319,78 @@ val checkSpecConsistency: TaskProvider<Task> =
                   if (!text.contains(link)) {
                     val line = text.take(match.range.first).count { it == '\n' } + 1
                     errors += "$name:$line declares `$fn` without a link to $link"
+                  }
+                }
+                // A property of an interface is anchored as `[[prop_<Type>_<name>]]`, not as
+                // an operation: the specification presents it as a row of the type's property
+                // table, which carries its own anchor. The derivation differs only by that
+                // prefix. The check is restricted to interfaces: the properties of a data class,
+                // of an enumeration or of an error are declared in its primary constructor and
+                // are presented inside the table of the type itself, which carries no anchor of
+                // its own -- they answer to `#type_<Name>`, which the check below requires on the
+                // member itself.
+                if (ownerDeclaration!!.value.contains(" interface ")) {
+                  property.findAll(text).forEach { match ->
+                    properties++
+                    val prop = match.groupValues[1]
+                    val link = "$expectedUrl#prop_${owner}_$prop"
+                    if (!text.contains(link)) {
+                      val line = text.take(match.range.first).count { it == '\n' } + 1
+                      errors += "$name:$line declares `$prop` without a link to $link"
+                    }
+                  }
+                }
+                // A member of a *Data* type, of an enumeration or of a constants object answers
+                // to `#type_<Name>`: the specification presents it as a row of the type's own
+                // table, and that table carries no anchor. The type declaration bearing the link
+                // is not enough -- an IDE shows the documentation of the member being hovered,
+                // not that of its type, so a member without its own link is a dead end for the
+                // reader. The link is therefore required on the member, and the check has to be
+                // per-member: `text.contains` would pass on the link the type already carries.
+                // The members are read where the specification presents them -- the primary
+                // constructor, the entries of the enumeration, the constants of the object -- so
+                // an `override` of equals, hashCode or toString stays out, answering to Kotlin
+                // and not to the specification.
+                val decl = ownerDeclaration!!
+                val memberLink = "$expectedUrl#type_$owner"
+                val memberOffsets = mutableListOf<Pair<String, Int>>()
+                // An enumeration may carry properties of its own -- the specification presents
+                // them in the same table as its values -- so its primary constructor is read
+                // like that of a data class. The parenthesis has to come before the brace: an
+                // enumeration declared without a constructor would otherwise pick up the first
+                // parenthesis of the file and read values that are not its members.
+                if (decl.value.contains(" data ") || decl.value.contains(" enum ")) {
+                  val open = text.indexOf('(', decl.range.last)
+                  val brace = text.indexOf('{', decl.range.last)
+                  if (open > 0 && (brace < 0 || open < brace)) {
+                    var span = 0
+                    var close = open
+                    while (close < text.length) {
+                      if (text[close] == '(') span++
+                      if (text[close] == ')' && --span == 0) break
+                      close++
+                    }
+                    constructorProperty.findAll(text.substring(open + 1, close)).forEach {
+                      memberOffsets += it.groupValues[1] to open + 1 + it.range.first
+                    }
+                  }
+                }
+                if (decl.value.contains(" enum ")) {
+                  enumEntry.findAll(text).forEach {
+                    memberOffsets += it.groupValues[1] to it.range.first
+                  }
+                } else if (decl.value.contains(" object ")) {
+                  constantDeclaration.findAll(text).forEach {
+                    memberOffsets += it.groupValues[1] to it.range.first
+                  }
+                }
+                memberOffsets.forEach { (member, at) ->
+                  members++
+                  if (!kdocPreceding(text, at).contains(memberLink)) {
+                    val line = text.take(at).count { it == '\n' } + 1
+                    errors +=
+                        "$name:$line declares `$member` without a link to $memberLink in its " +
+                            "own documentation"
                   }
                 }
                 // A Boolean property whose name is not a predicate of the `is...` form -- the
@@ -363,6 +473,88 @@ val checkSpecConsistency: TaskProvider<Task> =
                   }
                 }
               }
+              // A *Data* type owns the value it is constructed with: the specification states that
+              // transfer, and it is what makes two instances carrying the same bytes equal. Kotlin
+              // does not give that equality by itself -- the `equals` a data class generates
+              // compares an array by identity -- so a data class holding an array has to declare
+              // `equals`, `hashCode` and `toString` on the content instead. Without them the type
+              // claims a value semantics it does not have, and it fails silently: two instances
+              // built from the same bytes compare unequal, and the one place that would show it is
+              // the application's own code.
+              val dataClass = dataClassDeclaration.find(text)
+              if (dataClass != null) {
+                val open = text.indexOf('(', dataClass.range.last)
+                var span = 0
+                var close = open
+                while (close < text.length) {
+                  if (text[close] == '(') span++
+                  if (text[close] == ')' && --span == 0) break
+                  close++
+                }
+                constructorProperty
+                    .findAll(text.substring(open + 1, close))
+                    .filter { it.groupValues[2].contains("Array") }
+                    .forEach { match ->
+                      aggregates++
+                      val missing = contentSemantics.filterNot { text.contains(it) }
+                      if (missing.isNotEmpty()) {
+                        val line = text.take(open).count { it == '\n' } + 1
+                        errors +=
+                            "$name:$line declares the array property `${match.groupValues[1]}` " +
+                                "without content-based equality, which a *Data* type owning its " +
+                                "value requires (missing ${missing.joinToString(", ")})"
+                      }
+                    }
+              }
+
+              // The documentation of a declaration carries the link to its normative definition
+              // and nothing else. A description copied from the specification ages silently: an
+              // editorial fix there ships in a patch, which changes nothing in this repository
+              // and triggers no check, so the copy and the definition drift apart with nothing
+              // to say so. CONTRIBUTING states the rule; this is what makes the build hold it
+              // rather than the reviewer. Only `@since` and the `@throws` tags may follow the
+              // link -- the errors an operation declares are the documented exception, carried
+              // as a tag because Dokka renders the annotation nowhere. A block carrying no link
+              // is out of scope: those document the `equals`, `hashCode` and `toString` that
+              // answer to Kotlin, not to the specification.
+              kdocBlock.findAll(text).forEach { block ->
+                val lines =
+                    block.value
+                        .lines()
+                        .map {
+                          it.trim()
+                              .removePrefix("/**")
+                              .removeSuffix("*/")
+                              .trim()
+                              .removePrefix("*")
+                              .trim()
+                        }
+                        .filter { it.isNotEmpty() }
+                if (!normativeLink.containsMatchIn(lines.joinToString(" "))) return@forEach
+                documented++
+                // The link wraps at the hundredth column, so it spans two lines or three; it is
+                // read back as one. It is also the first thing the block says, so a description
+                // placed before it leaves the accumulation never matching, and the first line is
+                // then what to name.
+                var consumed = 0
+                var link = ""
+                while (consumed < lines.size && !normativeLink.matches(link)) {
+                  link = "$link ${lines[consumed]}".trim()
+                  consumed++
+                }
+                val extra =
+                    if (normativeLink.matches(link)) {
+                      lines.drop(consumed).filterNot { documentationTag.containsMatchIn(it) }
+                    } else {
+                      lines.take(1)
+                    }
+                if (extra.isNotEmpty()) {
+                  val line = text.take(block.range.first).count { it == '\n' } + 1
+                  errors +=
+                      "$name:$line carries a description of its own besides the link to the " +
+                          "specification (\"${extra.first()}\")"
+                }
+              }
             }
 
         if (!libraryVersion.startsWith("$expected.")) {
@@ -383,10 +575,11 @@ val checkSpecConsistency: TaskProvider<Task> =
           parentFile.mkdirs()
           writeText(
               "Specification version $expected, library version $libraryVersion, " +
-                  "$mentions derived mentions, $types type links and $operations " +
-                  "operation links, $booleans Boolean projections and $constructors " +
-                  "optional constructors verified against " +
-                  "$expectedUrl" +
+                  "$mentions derived mentions, $types type links, $operations operation " +
+                  "links, $properties property links, $booleans Boolean projections, " +
+                  "$constructors optional constructors, $aggregates owned array " +
+                  "properties, $members member links and $documented prose-free " +
+                  "documentation blocks verified against $expectedUrl" +
                   eol)
         }
       }

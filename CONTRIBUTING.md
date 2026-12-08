@@ -71,7 +71,7 @@ needed to build or publish them.
 |---|---|
 | `spotlessCheck` | formatting (ktfmt) and the licence header of every source file |
 | `checkJvmBytecode` | the JVM class files really target Java 8 |
-| `checkSpecConsistency` | the specification version is stated consistently, and every type links to its own normative definition (see below) |
+| `checkSpecConsistency` | the specification version is stated consistently, and every type links to its own normative definition and carries no description of its own (see below) |
 | `allTests` | the test suite of the common source set |
 
 Run `./gradlew spotlessApply` to fix formatting rather than editing by hand.
@@ -97,6 +97,9 @@ definition and nothing else; the specification is the reference, and it is one c
 Enumeration values carry only `@since`: their semantics belong to the table of the type in the specification, which
 the link above reaches. Do not paraphrase a `Purpose` or a `Description` here -- a copy ages silently, since an
 editorial fix to the specification ships in a patch, which changes nothing in this repository and triggers no check.
+`checkSpecConsistency` holds that rule rather than the reviewer: in a block carrying the link, only `@since` and the
+`@throws` tags described below may follow it, and a description of its own is named with a file and a line. A block
+carrying no link is out of scope -- those document the `equals`, `hashCode` and `toString` that answer to Kotlin.
 
 **One exception: the errors an operation declares.** They appear twice, as a bare `@throws` tag and as a `@Throws`
 annotation, and that redundancy is deliberate. The annotation is what the JVM bytecode and the Swift interop need --
