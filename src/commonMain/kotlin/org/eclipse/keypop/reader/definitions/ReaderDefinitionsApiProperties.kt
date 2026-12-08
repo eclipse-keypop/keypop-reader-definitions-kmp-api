@@ -19,7 +19,8 @@ package org.eclipse.keypop.reader.definitions
  */
 public object ReaderDefinitionsApiProperties {
   /**
-   * [Normative definition -- Terminal Reader Definitions API 1.0,
+   * [Normative definition -- Terminal Reader Definitions API 1.0, Reader Definitions API
+   * Properties, row
    * `VERSION`](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/#type_ReaderDefinitionsApiProperties)
    *
    * @since 1.0.0

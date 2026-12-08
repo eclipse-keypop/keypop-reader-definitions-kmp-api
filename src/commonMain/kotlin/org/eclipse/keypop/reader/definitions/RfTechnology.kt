@@ -19,28 +19,28 @@ package org.eclipse.keypop.reader.definitions
  */
 public enum class RfTechnology {
   /**
-   * [Normative definition -- Terminal Reader Definitions API 1.0,
+   * [Normative definition -- Terminal Reader Definitions API 1.0, RF Technology, row
    * `ISO_14443_AB`](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/#type_RfTechnology)
    *
    * @since 1.0.0
    */
   ISO_14443_AB,
   /**
-   * [Normative definition -- Terminal Reader Definitions API 1.0,
+   * [Normative definition -- Terminal Reader Definitions API 1.0, RF Technology, row
    * `INNOVATRON_B_PRIME`](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/#type_RfTechnology)
    *
    * @since 1.0.0
    */
   INNOVATRON_B_PRIME,
   /**
-   * [Normative definition -- Terminal Reader Definitions API 1.0,
+   * [Normative definition -- Terminal Reader Definitions API 1.0, RF Technology, row
    * `FELICA`](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/#type_RfTechnology)
    *
    * @since 1.0.0
    */
   FELICA,
   /**
-   * [Normative definition -- Terminal Reader Definitions API 1.0,
+   * [Normative definition -- Terminal Reader Definitions API 1.0, RF Technology, row
    * `ISO_15693`](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/#type_RfTechnology)
    *
    * @since 1.0.0

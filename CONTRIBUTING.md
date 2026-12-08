@@ -94,12 +94,30 @@ definition and nothing else; the specification is the reference, and it is one c
  */
 ```
 
-Enumeration values carry only `@since`: their semantics belong to the table of the type in the specification, which
-the link above reaches. Do not paraphrase a `Purpose` or a `Description` here -- a copy ages silently, since an
-editorial fix to the specification ships in a patch, which changes nothing in this repository and triggers no check.
-`checkSpecConsistency` holds that rule rather than the reviewer: in a block carrying the link, only `@since` and the
-`@throws` tags described below may follow it, and a description of its own is named with a file and a line. A block
-carrying no link is out of scope -- those document the `equals`, `hashCode` and `toString` that answer to Kotlin.
+A member the specification presents as a row of its type's table -- a property of a *Data* type, a value of an
+enumeration, a constant -- carries a link of its own too, to the section of its type: an IDE shows the documentation of
+the member being hovered, not that of its type, so a member without one is a dead end for the reader. Do not paraphrase
+a `Purpose` or a `Description` here -- a copy ages silently, since an editorial fix to the specification ships in a
+patch, which changes nothing in this repository and triggers no check. `checkSpecConsistency` holds that rule rather
+than the reviewer: in a block carrying the link, only `@since` and the `@throws` tags described below may follow it, and
+a description of its own is named with a file and a line. A block carrying no link is out of scope -- those document the
+`equals`, `hashCode` and `toString` that answer to Kotlin.
+
+**The text of a link names what the anchor reaches**, as the specification titles it: the section of a type, the row
+of a property of an interface. A member that answers to the anchor of its type cannot be named that way -- the anchor
+reaches the section, not the row -- so its text is the text of the type's own link followed by the row to look for:
+
+```kotlin
+/**
+ * [Normative definition -- Terminal Reader Definitions API 1.0, Card Type, row `ISO_7816_3`](https://docs.terminal-api.calypsonet.org/reader-definitions/latest-1.0/#type_CardType)
+ *
+ * @since 1.0.0
+ */
+```
+
+Naming the member alone would be the one mistake a reader cannot see: the link works, and lands somewhere other than
+where its text says. `checkSpecConsistency` derives the expected text from the link the type carries, and requires it
+exactly.
 
 **One exception: the errors an operation declares.** They appear twice, as a bare `@throws` tag and as a `@Throws`
 annotation, and that redundancy is deliberate. The annotation is what the JVM bytecode and the Swift interop need --

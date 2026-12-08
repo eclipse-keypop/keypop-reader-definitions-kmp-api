@@ -176,6 +176,16 @@ fun kdocPreceding(text: String, at: Int): String {
   return text.substring(start, end + 2)
 }
 
+/** The lines of [kdoc] stripped of their margin, the empty ones left out. */
+fun kdocLines(kdoc: String): List<String> =
+    kdoc
+        .lines()
+        .map { it.trim().removePrefix("/**").removeSuffix("*/").trim().removePrefix("*").trim() }
+        .filter { it.isNotEmpty() }
+
+/** The text of [kdoc] as one line, so that a link wrapped over several reads as the one it is. */
+fun unwrapped(kdoc: String): String = kdocLines(kdoc).joinToString(" ")
+
 /** Replaces the captured version of a match by [version], leaving the rest of the match intact. */
 fun swapVersion(match: MatchResult, version: String): String {
   val group = match.groups[1]!!.range
@@ -273,6 +283,7 @@ val checkSpecConsistency: TaskProvider<Task> =
         val kdocBlock = Regex("""/\*\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
         val normativeLink = Regex("""\[Normative definition[^\]]*\]\(\S+\)""")
         val documentationTag = Regex("""^@(?:since|throws)\b""")
+        val normativeText = Regex("""\[(Normative definition[^\]]*)\]""")
         val declaration =
             Regex(
                 """(?m)^public\s+(?:(?:data|sealed|value|abstract|open|inline|fun|enum|annotation)\s+)*(?:class|interface|object)\s+(\w+)""")
@@ -384,13 +395,31 @@ val checkSpecConsistency: TaskProvider<Task> =
                     memberOffsets += it.groupValues[1] to it.range.first
                   }
                 }
+                // The text of a link names what the anchor reaches, as the specification
+                // titles it: the section of a type, the row of a property of an interface. A
+                // member presented as a row of its type's table cannot be named that way -- the
+                // anchor reaches the section, not the row -- so the text of its link is the text
+                // of the type's own link followed by the row to look for. Naming the member alone
+                // is the one mistake a reader cannot see: the link works, and lands somewhere
+                // other than where its text says. The expectation is exact and derived from the
+                // file itself, the title of the section being already in the link of the type.
+                val typeText =
+                    normativeText
+                        .find(unwrapped(kdocPreceding(text, decl.range.first)))
+                        ?.groupValues
+                        ?.get(1)
                 memberOffsets.forEach { (member, at) ->
                   members++
-                  if (!kdocPreceding(text, at).contains(memberLink)) {
-                    val line = text.take(at).count { it == '\n' } + 1
+                  val line = text.take(at).count { it == '\n' } + 1
+                  if (typeText == null) {
                     errors +=
-                        "$name:$line declares `$member` without a link to $memberLink in its " +
-                            "own documentation"
+                        "$name:$line documents `$member` with no readable link on `$owner` to " +
+                            "derive its own from"
+                  } else {
+                    val expected = "[$typeText, row `$member`]($memberLink)"
+                    if (!unwrapped(kdocPreceding(text, at)).contains(expected)) {
+                      errors += "$name:$line documents `$member` without the link `$expected`"
+                    }
                   }
                 }
                 // A Boolean property whose name is not a predicate of the `is...` form -- the
@@ -518,18 +547,7 @@ val checkSpecConsistency: TaskProvider<Task> =
               // is out of scope: those document the `equals`, `hashCode` and `toString` that
               // answer to Kotlin, not to the specification.
               kdocBlock.findAll(text).forEach { block ->
-                val lines =
-                    block.value
-                        .lines()
-                        .map {
-                          it.trim()
-                              .removePrefix("/**")
-                              .removeSuffix("*/")
-                              .trim()
-                              .removePrefix("*")
-                              .trim()
-                        }
-                        .filter { it.isNotEmpty() }
+                val lines = kdocLines(block.value)
                 if (!normativeLink.containsMatchIn(lines.joinToString(" "))) return@forEach
                 documented++
                 // The link wraps at the hundredth column, so it spans two lines or three; it is
