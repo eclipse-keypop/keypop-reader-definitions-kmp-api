@@ -167,7 +167,7 @@ fun swapVersion(match: MatchResult, version: String): String {
 }
 
 /**
- * Keeps every statement of the specification version consistent, so that the synchronisation rule
+ * Keeps every statement of the specification version consistent, so that the synchronization rule
  * -- the API and the specification share MAJOR.MINOR, each advancing its own patch -- is a build
  * failure rather than a convention. Three things are verified:
  * 1. every derived mention in [specVersionedFiles] states `spec.apiVersion`,
