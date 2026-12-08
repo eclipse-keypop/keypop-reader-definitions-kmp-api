@@ -227,7 +227,15 @@ val checkSpecConsistency: TaskProvider<Task> =
         // `[[type_<Name>]]` -- so the expectation is exact.
         var types = 0
         var operations = 0
+        var booleans = 0
+        var constructors = 0
         val operation = Regex("""public fun (\w+)""")
+        val booleanProperty = Regex("""val (\w+): Boolean\b""")
+        val isPredicate = Regex("""^is[^a-z]""")
+        val classDeclaration =
+            Regex(
+                """(?m)^public\s+(?:(?:data|sealed|value|abstract|open|inline|fun)\s+)*class\s+\w+""")
+        val primaryConstructor = Regex("""\s*(?:@JvmOverloads\s*)?(?:constructor\s*)?""")
         val declaration =
             Regex(
                 """(?m)^public\s+(?:(?:data|sealed|value|abstract|open|inline|fun|enum|annotation)\s+)*(?:class|interface|object)\s+(\w+)""")
@@ -275,6 +283,85 @@ val checkSpecConsistency: TaskProvider<Task> =
                     errors += "$name:$line declares `$fn` without a link to $link"
                   }
                 }
+                // A Boolean property whose name is not a predicate of the `is...` form -- the
+                // specification also uses `has...` for the presence of something and
+                // `should...` for an instruction given to the implementation -- projects onto
+                // the JVM as `getHasX()`, a name no document defines. `@get:JvmName` restores
+                // the name of the specification, and it is applicable here because such a
+                // property is declared by a data class, an enumeration or an error, all final.
+                // On a member of an interface the compiler rejects it -- INAPPLICABLE_JVM_NAME,
+                // an override has to keep the JVM name of what it overrides -- so there the
+                // transcription has to be settled member by member, and this check says so
+                // instead of letting `getHasX()` through unnoticed. The Kotlin mapping also
+                // needs `is` followed by something other than a lower-case letter: `isle`
+                // reads `getIsle()`.
+                val ownerIsInterface = declaration.find(text)!!.value.contains(" interface ")
+                booleanProperty.findAll(text).forEach { match ->
+                  booleans++
+                  val prop = match.groupValues[1]
+                  if (!isPredicate.containsMatchIn(prop)) {
+                    val line = text.take(match.range.first).count { it == '\n' } + 1
+                    val getter = "get" + prop.replaceFirstChar { it.uppercaseChar() } + "()"
+                    val annotation = """@get:JvmName("$prop")"""
+                    if (ownerIsInterface) {
+                      errors +=
+                          "$name:$line declares the Boolean property `$prop`, which the JVM " +
+                              "exposes as `$getter`; `@get:JvmName` is inapplicable to an " +
+                              "abstract member, so this property needs another transcription"
+                    } else if (!text.contains(annotation)) {
+                      errors += "$name:$line declares `$prop` without $annotation"
+                    }
+                  }
+                }
+              }
+              // The `Default` column of a property table says the application may leave the
+              // property unset. A Kotlin default argument does not cross to Java: without
+              // `@JvmOverloads` the only constructor Java is offered is the complete one --
+              // plus the parameterless one Kotlin adds when every parameter carries a default
+              // -- so a Java caller has to restate the defaults, which freezes in its own code
+              // values that belong to the API and will not follow it. The annotation generates
+              // the chain of overloads that lets it inherit them instead. It is required on
+              // every primary constructor carrying a default, including the few where it
+              // generates nothing today: the rule then has no exception to remember, and a
+              // parameter added later brings its overload along by itself. Enumerations and
+              // interfaces stay out of scope -- their constructors are not called from outside.
+              val head = classDeclaration.find(text)
+              val paren = if (head == null) -1 else text.indexOf('(', head.range.last)
+              if (paren > 0 &&
+                  primaryConstructor.matches(text.substring(head!!.range.last + 1, paren))) {
+                var depth = 0
+                var end = paren
+                while (end < text.length) {
+                  if (text[end] == '(') depth++
+                  if (text[end] == ')' && --depth == 0) break
+                  end++
+                }
+                var level = 0
+                var hasDefault = false
+                text
+                    .substring(paren + 1, end)
+                    .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+                    .replace("->", "")
+                    .forEach { ch ->
+                      when (ch) {
+                        '(',
+                        '<',
+                        '[' -> level++
+                        ')',
+                        '>',
+                        ']' -> level--
+                        '=' -> if (level == 0) hasDefault = true
+                      }
+                    }
+                if (hasDefault) {
+                  constructors++
+                  if (!text.contains("@JvmOverloads")) {
+                    val line = text.take(paren).count { it == '\n' } + 1
+                    errors +=
+                        "$name:$line declares a primary constructor with a default parameter " +
+                            "without @JvmOverloads"
+                  }
+                }
               }
             }
 
@@ -297,7 +384,9 @@ val checkSpecConsistency: TaskProvider<Task> =
           writeText(
               "Specification version $expected, library version $libraryVersion, " +
                   "$mentions derived mentions, $types type links and $operations " +
-                  "operation links verified against $expectedUrl" +
+                  "operation links, $booleans Boolean projections and $constructors " +
+                  "optional constructors verified against " +
+                  "$expectedUrl" +
                   eol)
         }
       }
