@@ -125,6 +125,13 @@ without it an exception crossing into Swift terminates the process instead of be
 renders it nowhere, so the tag is what makes the information visible in the documentation. Neither carries prose:
 only the type name, read from the `Errors` row of the operation in the specification.
 
+The two lists differ, and deliberately so. The tags name the errors the specification declares, one tag per error.
+The annotation names the type that filters them for the Swift interop, and which type that is depends on the side
+the operation serves: an operation of a public API declares `TerminalApiException`, the root that every error
+reportable to a terminal application extends, so that an error an extension adds to an inherited operation crosses
+as an `NSError` without being restated here; an operation of an internal or contract API declares its own errors
+exhaustively, nothing downstream being able to widen that set.
+
 Those links target the `latest-<MAJOR>.<MINOR>` alias of the published specification, which always resolves to its
 latest patch. They are never written by hand with another shape: `checkSpecConsistency` rejects any mention of a
 version other than `spec.apiVersion`.
